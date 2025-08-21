@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP-32 ATM - Transaction History</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --primary: #00d4ff; --secondary: #0099cc; --accent: #ff6b6b;
+            --success: #51cf66; --dark: #1a1a2e; --darker: #0c0c0c;
+            --glass: rgba(255, 255, 255, 0.1); --glass-border: rgba(255, 255, 255, 0.2);
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, var(--darker) 0%, var(--dark) 50%, #16213e 100%);
+            min-height: 100vh; overflow-x: hidden; position: relative;
+        }
+        .bg-animation {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; opacity: 0.3;
+        }
+        .bg-animation::before {
+            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle at 20% 80%, rgba(0, 212, 255, 0.1) 0%, transparent 50%),
+                        radial-gradient(circle at 80% 20%, rgba(255, 107, 107, 0.1) 0%, transparent 50%);
+            animation: float 20s ease-in-out infinite;
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            33% { transform: translateY(-20px) rotate(1deg); }
+            66% { transform: translateY(20px) rotate(-1deg); }
+        }
+        .header {
+            background: var(--glass); backdrop-filter: blur(20px); border-bottom: 1px solid var(--glass-border);
+            padding: 20px 0; position: sticky; top: 0; z-index: 100;
+        }
+        .header-content {
+            max-width: 1200px; margin: 0 auto; padding: 0 20px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .logo { display: flex; align-items: center; gap: 15px; }
+        .logo i {
+            font-size: 40px; background: linear-gradient(135deg, var(--primary), var(--secondary));
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+            animation: pulse 2s ease-in-out infinite;
+        }
+        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+        .logo h1 { color: white; font-size: 24px; font-weight: 300; letter-spacing: 2px; }
+        .nav-buttons { display: flex; gap: 15px; }
+        .nav-btn {
+            background: linear-gradient(135deg, var(--primary), var(--secondary)); color: white;
+            border: none; padding: 12px 24px; border-radius: 25px; cursor: pointer;
+            font-size: 14px; font-weight: 500; transition: all 0.3s ease;
+            display: flex; align-items: center; gap: 8px; text-transform: uppercase; letter-spacing: 1px;
+        }
+        .nav-btn:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(0, 212, 255, 0.3); }
+        .nav-btn i { font-size: 16px; }
+        .main-container { max-width: 1200px; margin: 0 auto; padding: 30px 20px; }
+        .page-title {
+            text-align: center; color: white; font-size: 32px; font-weight: 300;
+            margin-bottom: 40px; letter-spacing: 2px;
+        }
+        .stats-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 25px; margin-bottom: 40px;
+        }
+        .stat-card {
+            background: var(--glass); backdrop-filter: blur(20px); border: 1px solid var(--glass-border);
+            border-radius: 20px; padding: 25px; text-align: center; transition: all 0.3s ease;
+            position: relative; overflow: hidden;
+        }
+        .stat-card:hover { transform: translateY(-5px); border-color: var(--primary); }
+        .stat-card::before {
+            content: ''; position: absolute; top: 0; left: -100%; width: 100%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.05), transparent);
+            transition: left 0.5s ease;
+        }
+        .stat-card:hover::before { left: 100%; }
+        .stat-icon { font-size: 40px; margin-bottom: 15px; display: block; }
+        .stat-card.withdrawals .stat-icon { color: var(--accent); }
+        .stat-card.deposits .stat-icon { color: var(--success); }
+        .stat-card.total .stat-icon { color: var(--primary); }
+        .stat-value { font-size: 28px; font-weight: bold; color: white; margin-bottom: 10px; position: relative; z-index: 2; }
+        .stat-label { color: rgba(255, 255, 255, 0.7); font-size: 14px; text-transform: uppercase; letter-spacing: 1px; position: relative; z-index: 2; }
+        .filters-section {
+            background: var(--glass); backdrop-filter: blur(20px); border: 1px solid var(--glass-border);
+            border-radius: 20px; padding: 25px; margin-bottom: 30px;
+        }
+        .filters-title { color: white; font-size: 18px; margin-bottom: 20px; font-weight: 500; }
+        .filters-row {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px; align-items: end;
+        }
+        .filter-group { display: flex; flex-direction: column; gap: 8px; }
+        .filter-group label { color: rgba(255, 255, 255, 0.8); font-size: 14px; font-weight: 500; }
+        .filter-group select, .filter-group input {
+            padding: 12px 16px; background: rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--glass-border); border-radius: 10px; color: white;
+            font-size: 14px; outline: none; transition: all 0.3s ease;
+        }
+        .filter-group select:focus, .filter-group input:focus {
+            border-color: var(--primary); box-shadow: 0 0 15px rgba(0, 212, 255, 0.3);
+        }
+        .filter-group select option { background: var(--dark); color: white; }
+        .search-box { position: relative; }
+        .search-box input { padding-left: 40px; }
+        .search-box i {
+            position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+            color: rgba(255, 255, 255, 0.5); font-size: 16px;
+        }
+        .transactions-section {
+            background: var(--glass); backdrop-filter: blur(20px); border: 1px solid var(--glass-border);
+            border-radius: 20px; padding: 25px; overflow: hidden;
+        }
+        .transactions-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 25px; color: white;
+        }
+        .transactions-title { font-size: 20px; font-weight: 500; }
+        .export-btn {
+            background: var(--success); color: white; border: none; padding: 10px 20px;
+            border-radius: 8px; cursor: pointer; font-size: 14px; transition: all 0.3s ease;
+            display: flex; align-items: center; gap: 8px;
+        }
+        .export-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 16px rgba(81, 207, 102, 0.3); }
+        .transactions-table {
+            width: 100%; border-collapse: collapse; color: white;
+        }
+        .transactions-table th {
+            background: rgba(255, 255, 255, 0.1); padding: 15px; text-align: left;
+            font-weight: 500; font-size: 14px; text-transform: uppercase; letter-spacing: 1px;
+        }
+        .transactions-table td { padding: 15px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); font-size: 14px; }
+        .transactions-table tr:hover { background: rgba(255, 255, 255, 0.05); }
+        .transaction-type {
+            display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px;
+            border-radius: 20px; font-size: 12px; font-weight: 500; text-transform: uppercase;
+        }
+        .transaction-type.withdraw {
+            background: rgba(255, 107, 107, 0.2); color: var(--accent);
+            border: 1px solid var(--accent);
+        }
+        .transaction-type.deposit {
+            background: rgba(81, 207, 102, 0.2); color: var(--success);
+            border: 1px solid var(--success);
+        }
+        .transaction-amount { font-weight: 600; font-size: 16px; }
+        .transaction-amount.withdraw { color: var(--accent); }
+        .transaction-amount.deposit { color: var(--success); }
+        .transaction-date { color: rgba(255, 255, 255, 0.7); font-size: 13px; }
+        .transaction-balance { color: var(--primary); font-weight: 500; }
+        .empty-state {
+            text-align: center; padding: 60px 20px; color: rgba(255, 255, 255, 0.6);
+        }
+        .empty-state i { font-size: 60px; margin-bottom: 20px; opacity: 0.5; }
+        .empty-state h3 { font-size: 20px; margin-bottom: 10px; color: rgba(255, 255, 255, 0.8); }
+        .empty-state p { font-size: 16px; line-height: 1.6; }
+        .pagination {
+            display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 30px;
+        }
+        .pagination-btn {
+            background: var(--glass); border: 1px solid var(--glass-border); color: white;
+            padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; transition: all 0.3s ease;
+        }
+        .pagination-btn:hover:not(:disabled) { background: var(--primary); border-color: var(--primary); }
+        .pagination-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .pagination-info { color: rgba(255, 255, 255, 0.7); font-size: 14px; }
+        .floating-elements {
+            position: fixed; width: 100%; height: 100%; pointer-events: none; z-index: 1;
+        }
+        .floating-element {
+            position: absolute; width: 4px; height: 4px; background: var(--primary);
+            border-radius: 50%; animation: floatElement 6s ease-in-out infinite;
+        }
+        .floating-element:nth-child(1) { top: 20%; left: 10%; animation-delay: 0s; }
+        .floating-element:nth-child(2) { top: 60%; left: 80%; animation-delay: 2s; }
+        .floating-element:nth-child(3) { top: 80%; left: 20%; animation-delay: 4s; }
+        @keyframes floatElement {
+            0%, 100% { transform: translateY(0px) scale(1); opacity: 0.7; }
+            50% { transform: translateY(-20px) scale(1.5); opacity: 1; }
+        }
+        @media (max-width: 768px) {
+            .header-content { flex-direction: column; gap: 20px; }
+            .filters-row { grid-template-columns: 1fr; }
+            .transactions-table { font-size: 12px; }
+            .transactions-table th, .transactions-table td { padding: 10px 8px; }
+            .main-container { padding: 20px 15px; }
+            .page-title { font-size: 24px; }
+            .stats-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-animation"></div>
+    <div class="floating-elements">
+        <div class="floating-element"></div>
+        <div class="floating-element"></div>
+        <div class="floating-element"></div>
+    </div>
+
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <i class="fas fa-history"></i>
+                <h1>Transaction History</h1>
+            </div>
+            <div class="nav-buttons">
+                <button class="nav-btn" onclick="goToDashboard()">
+                    <i class="fas fa-arrow-left"></i> Dashboard
+                </button>
+                <button class="nav-btn" onclick="goToGraphs()">
+                    <i class="fas fa-chart-line"></i> Graphs
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div class="main-container">
+        <h1 class="page-title">Transaction History Dashboard</h1>
+
+        <div class="stats-grid">
+            <div class="stat-card withdrawals">
+                <i class="fas fa-money-bill-wave stat-icon"></i>
+                <div class="stat-value">₹<span id="totalWithdrawals">0</span></div>
+                <div class="stat-label">Total Withdrawals</div>
+            </div>
+            <div class="stat-card deposits">
+                <i class="fas fa-piggy-bank stat-icon"></i>
+                <div class="stat-value">₹<span id="totalDeposits">0</span></div>
+                <div class="stat-label">Total Deposits</div>
+            </div>
+            <div class="stat-card total">
+                <i class="fas fa-chart-pie stat-icon"></i>
+                <div class="stat-value">₹<span id="netAmount">0</span></div>
+                <div class="stat-label">Net Amount</div>
+            </div>
+        </div>
+
+        <div class="filters-section">
+            <h3 class="filters-title">Filter Transactions</h3>
+            <div class="filters-row">
+                <div class="filter-group">
+                    <label>Transaction Type</label>
+                    <select id="typeFilter">
+                        <option value="">All Types</option>
+                        <option value="withdraw">Withdrawals</option>
+                        <option value="deposit">Deposits</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>Date Range</label>
+                    <select id="dateFilter">
+                        <option value="">All Time</option>
+                        <option value="today">Today</option>
+                        <option value="week">This Week</option>
+                        <option value="month">This Month</option>
+                        <option value="year">This Year</option>
+                    </select>
+                </div>
+                <div class="filter-group search-box">
+                    <label>Search</label>
+                    <input type="text" id="searchFilter" placeholder="Search transactions...">
+                    <i class="fas fa-search"></i>
+                </div>
+                <div class="filter-group">
+                    <label>Sort By</label>
+                    <select id="sortFilter">
+                        <option value="date-desc">Date (Newest First)</option>
+                        <option value="date-asc">Date (Oldest First)</option>
+                        <option value="amount-desc">Amount (High to Low)</option>
+                        <option value="amount-asc">Amount (Low to High)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="transactions-section">
+            <div class="transactions-header">
+                <h3 class="transactions-title">Transaction Details</h3>
+                <button class="export-btn" onclick="exportTransactions()">
+                    <i class="fas fa-download"></i> Export CSV
+                </button>
+            </div>
+
+            <div id="transactionsTable"></div>
+            <div class="pagination" id="pagination"></div>
+        </div>
+    </div>
+
+    <script>
+        let currentUser = null;
+        let allTransactions = [];
+        let filteredTransactions = [];
+        let currentPage = 1;
+        const itemsPerPage = 10;
+
+        document.addEventListener('DOMContentLoaded', function() { checkAuth(); });
+
+        function checkAuth() {
+            const user = localStorage.getItem('atmUser');
+            if (!user) { window.location.href = 'login.html'; return; }
+
+            try {
+                currentUser = JSON.parse(user);
+                const loginTime = currentUser.loginTime;
+                const currentTime = Date.now();
+                
+                if (currentTime - loginTime > 1800000) {
+                    localStorage.removeItem('atmUser');
+                    window.location.href = 'login.html';
+                    return;
+                }
+                
+                loadTransactions();
+                setupFilters();
+            } catch (error) {
+                console.error('Error parsing user data:', error);
+                localStorage.removeItem('atmUser');
+                window.location.href = 'login.html';
+            }
+        }
+
+        function loadTransactions() {
+            const transactions = localStorage.getItem('atmTransactions_' + currentUser.mobile);
+            if (transactions) {
+                allTransactions = JSON.parse(transactions);
+            } else {
+                allTransactions = [{
+                    id: 1,
+                    type: 'deposit',
+                    amount: 25000,
+                    balance: 25000,
+                    timestamp: Date.now() - 86400000,
+                    description: 'Initial deposit'
+                }];
+                localStorage.setItem('atmTransactions_' + currentUser.mobile, JSON.stringify(allTransactions));
+            }
+            
+            updateStats();
+            applyFilters();
+        }
+
+        function updateStats() {
+            const withdrawals = allTransactions.filter(t => t.type === 'withdraw');
+            const deposits = allTransactions.filter(t => t.type === 'deposit');
+            
+            const totalWithdrawals = withdrawals.reduce((sum, t) => sum + t.amount, 0);
+            const totalDeposits = deposits.reduce((sum, t) => sum + t.amount, 0);
+            const netAmount = totalDeposits - totalWithdrawals;
+
+            document.getElementById('totalWithdrawals').textContent = totalWithdrawals.toLocaleString();
+            document.getElementById('totalDeposits').textContent = totalDeposits.toLocaleString();
+            document.getElementById('netAmount').textContent = netAmount.toLocaleString();
+        }
+
+        function setupFilters() {
+            document.getElementById('typeFilter').addEventListener('change', applyFilters);
+            document.getElementById('dateFilter').addEventListener('change', applyFilters);
+            document.getElementById('searchFilter').addEventListener('input', applyFilters);
+            document.getElementById('sortFilter').addEventListener('change', applyFilters);
+        }
+
+        function applyFilters() {
+            const typeFilter = document.getElementById('typeFilter').value;
+            const dateFilter = document.getElementById('dateFilter').value;
+            const searchFilter = document.getElementById('searchFilter').value.toLowerCase();
+            const sortFilter = document.getElementById('sortFilter').value;
+
+            filteredTransactions = allTransactions.filter(transaction => {
+                if (typeFilter && transaction.type !== typeFilter) return false;
+                
+                if (dateFilter) {
+                    const transactionDate = new Date(transaction.timestamp);
+                    const now = new Date();
+                    
+                    switch(dateFilter) {
+                        case 'today': if (!isSameDay(transactionDate, now)) return false; break;
+                        case 'week': if (!isSameWeek(transactionDate, now)) return false; break;
+                        case 'month': if (!isSameMonth(transactionDate, now)) return false; break;
+                        case 'year': if (!isSameYear(transactionDate, now)) return false; break;
+                    }
+                }
+                
+                if (searchFilter) {
+                    const searchText = `${transaction.type} ${transaction.amount} ${transaction.description}`.toLowerCase();
+                    if (!searchText.includes(searchFilter)) return false;
+                }
+                
+                return true;
+            });
+
+            filteredTransactions.sort((a, b) => {
+                switch(sortFilter) {
+                    case 'date-desc': return b.timestamp - a.timestamp;
+                    case 'date-asc': return a.timestamp - b.timestamp;
+                    case 'amount-desc': return b.amount - a.amount;
+                    case 'amount-asc': return a.amount - b.amount;
+                    default: return b.timestamp - a.timestamp;
+                }
+            });
+
+            currentPage = 1;
+            displayTransactions();
+        }
+
+        function displayTransactions() {
+            const tableContainer = document.getElementById('transactionsTable');
+            
+            if (filteredTransactions.length === 0) {
+                tableContainer.innerHTML = `
+                    <div class="empty-state">
+                        <i class="fas fa-receipt"></i>
+                        <h3>No Transactions Found</h3>
+                        <p>No transactions match your current filters. Try adjusting your search criteria.</p>
+                    </div>
+                `;
+                document.getElementById('pagination').style.display = 'none';
+                return;
+            }
+
+            const totalPages = Math.ceil(filteredTransactions.length / itemsPerPage);
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = startIndex + itemsPerPage;
+            const pageTransactions = filteredTransactions.slice(startIndex, endIndex);
+
+            let tableHTML = `
+                <table class="transactions-table">
+                    <thead>
+                        <tr>
+                            <th>Type</th>
+                            <th>Amount</th>
+                            <th>Balance</th>
+                            <th>Date & Time</th>
+                            <th>Description</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+            pageTransactions.forEach(transaction => {
+                const date = new Date(transaction.timestamp);
+                const formattedDate = date.toLocaleDateString('en-IN');
+                const formattedTime = date.toLocaleTimeString('en-IN');
+                
+                tableHTML += `
+                    <tr>
+                        <td>
+                            <span class="transaction-type ${transaction.type}">
+                                <i class="fas fa-${transaction.type === 'withdraw' ? 'money-bill-wave' : 'piggy-bank'}"></i>
+                                ${transaction.type}
+                            </span>
+                        </td>
+                        <td class="transaction-amount ${transaction.type}">
+                            ₹${transaction.amount.toLocaleString()}
+                        </td>
+                        <td class="transaction-balance">
+                            ₹${transaction.balance.toLocaleString()}
+                        </td>
+                        <td>
+                            <div class="transaction-date">
+                                <div>${formattedDate}</div>
+                                <div>${formattedTime}</div>
+                            </div>
+                        </td>
+                        <td>${transaction.description || 'N/A'}</td>
+                    </tr>
+                `;
+            });
+
+            tableHTML += `</tbody></table>`;
+            tableContainer.innerHTML = tableHTML;
+            displayPagination(totalPages);
+        }
+
+        function displayPagination(totalPages) {
+            const pagination = document.getElementById('pagination');
+            
+            if (totalPages <= 1) {
+                pagination.style.display = 'none';
+                return;
+            }
+
+            pagination.style.display = 'flex';
+            
+            let paginationHTML = `
+                <button class="pagination-btn" onclick="changePage(${currentPage - 1})" ${currentPage === 1 ? 'disabled' : ''}>
+                    <i class="fas fa-chevron-left"></i> Previous
+                </button>
+                
+                <span class="pagination-info">
+                    Page ${currentPage} of ${totalPages}
+                </span>
+                
+                <button class="pagination-btn" onclick="changePage(${currentPage + 1})" ${currentPage === totalPages ? 'disabled' : ''}>
+                    Next <i class="fas fa-chevron-right"></i>
+                </button>
+            `;
+
+            pagination.innerHTML = paginationHTML;
+        }
+
+        function changePage(page) {
+            const totalPages = Math.ceil(filteredTransactions.length / itemsPerPage);
+            if (page >= 1 && page <= totalPages) {
+                currentPage = page;
+                displayTransactions();
+            }
+        }
+
+        function exportTransactions() {
+            if (filteredTransactions.length === 0) {
+                alert('No transactions to export');
+                return;
+            }
+
+            let csvContent = 'Type,Amount,Balance,Date,Time,Description\n';
+            
+            filteredTransactions.forEach(transaction => {
+                const date = new Date(transaction.timestamp);
+                const formattedDate = date.toLocaleDateString('en-IN');
+                const formattedTime = date.toLocaleTimeString('en-IN');
+                
+                csvContent += `${transaction.type},${transaction.amount},${transaction.balance},"${formattedDate}","${formattedTime}","${transaction.description || 'N/A'}"\n`;
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `transactions_${new Date().toISOString().split('T')[0]}.csv`;
+            a.click();
+            window.URL.revokeObjectURL(url);
+        }
+
+        // Date utility functions
+        function isSameDay(date1, date2) {
+            return date1.getDate() === date2.getDate() &&
+                   date1.getMonth() === date2.getMonth() &&
+                   date1.getFullYear() === date2.getFullYear();
+        }
+
+        function isSameWeek(date1, date2) {
+            const week1 = getWeekNumber(date1);
+            const week2 = getWeekNumber(date2);
+            return week1 === week2 && date1.getFullYear() === date2.getFullYear();
+        }
+
+        function isSameMonth(date1, date2) {
+            return date1.getMonth() === date2.getMonth() &&
+                   date1.getFullYear() === date2.getFullYear();
+        }
+
+        function isSameYear(date1, date2) {
+            return date1.getFullYear() === date2.getFullYear();
+        }
+
+        function getWeekNumber(date) {
+            const firstDayOfYear = new Date(date.getFullYear(), 0, 1);
+            const pastDaysOfYear = (date - firstDayOfYear) / 86400000;
+            return Math.ceil((pastDaysOfYear + firstDayOfYear.getDay() + 1) / 7);
+        }
+
+        function goToDashboard() { window.location.href = 'index.html'; }
+        function goToGraphs() { window.location.href = 'graphs.html'; }
+
+        // Auto-refresh session every 5 minutes
+        setInterval(() => {
+            if (currentUser) {
+                const currentTime = Date.now();
+                if (currentTime - currentUser.loginTime < 1800000) {
+                    currentUser.loginTime = currentTime;
+                    localStorage.setItem('atmUser', JSON.stringify(currentUser));
+                }
+            }
+        }, 300000);
+    </script>
+</body>
+</html>

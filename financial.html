@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Financial Health Dashboard</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        :root {
+            --primary: #00d4ff;
+            --secondary: #0099cc;
+            --accent: #ff6b6b;
+            --success: #51cf66;
+            --warning: #ffd43b;
+            --dark: #1a1a2e;
+            --darker: #0c0c0c;
+            --glass: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.2);
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, var(--darker) 0%, var(--dark) 50%, #16213e 100%);
+            min-height: 100vh; color: white;
+        }
+        
+        .header {
+            background: var(--glass);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid var(--glass-border);
+            padding: 20px 0;
+        }
+        
+        .header-content {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 0 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .logo h1 { font-size: 24px; font-weight: 300; }
+        
+        .nav-btn {
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s ease;
+        }
+        
+        .nav-btn:hover { transform: translateY(-2px); }
+        
+        .main-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 30px 20px;
+        }
+        
+        .page-title {
+            text-align: center;
+            font-size: 32px;
+            font-weight: 300;
+            margin-bottom: 40px;
+        }
+        
+        /* CIBIL Score Card */
+        .cibil-card {
+            background: var(--glass);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 25px;
+            padding: 40px;
+            text-align: center;
+            margin-bottom: 40px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .cibil-card::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(0, 212, 255, 0.1), transparent);
+            transform: rotate(45deg);
+            animation: shine 3s ease-in-out infinite;
+        }
+        
+        @keyframes shine {
+            0% { transform: translateX(-100%) translateY(-100%) rotate(45deg); }
+            100% { transform: translateX(100%) translateY(100%) rotate(45deg); }
+        }
+        
+        .score-display {
+            position: relative;
+            z-index: 2;
+            margin-bottom: 30px;
+        }
+        
+        .score-value {
+            font-size: 72px;
+            font-weight: bold;
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            -webkit-background-clip: text;
+            -webkit-background-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 15px;
+            display: block;
+        }
+        
+        .score-label {
+            font-size: 24px;
+            color: var(--primary);
+            font-weight: 500;
+            margin-bottom: 20px;
+            display: block;
+        }
+        
+        .score-bar {
+            width: 100%;
+            height: 12px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 6px;
+            overflow: hidden;
+            margin: 0 auto 20px;
+            max-width: 400px;
+        }
+        
+        .score-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            border-radius: 6px;
+            transition: width 0.8s ease;
+        }
+        
+        .score-description {
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 16px;
+            line-height: 1.6;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        
+        /* Financial Metrics Grid */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 25px;
+            margin-bottom: 40px;
+        }
+        
+        .metric-card {
+            background: var(--glass);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 25px;
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+        
+        .metric-card:hover {
+            transform: translateY(-5px);
+            border-color: var(--primary);
+        }
+        
+        .metric-icon {
+            font-size: 40px;
+            margin-bottom: 15px;
+            display: block;
+        }
+        
+        .metric-card.credit .metric-icon { color: var(--primary); }
+        .metric-card.income .metric-icon { color: var(--success); }
+        .metric-card.ratio .metric-icon { color: var(--warning); }
+        .metric-card.employment .metric-icon { color: var(--accent); }
+        
+        .metric-value {
+            font-size: 28px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: white;
+        }
+        
+        .metric-label {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        /* Charts Section */
+        .charts-section {
+            background: var(--glass);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 30px;
+            margin-bottom: 40px;
+        }
+        
+        .charts-section h3 {
+            text-align: center;
+            font-size: 24px;
+            margin-bottom: 30px;
+            color: white;
+        }
+        
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 30px;
+        }
+        
+        .chart-container {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 20px;
+        }
+        
+        .chart-title {
+            text-align: center;
+            font-size: 18px;
+            margin-bottom: 20px;
+            color: var(--primary);
+        }
+        
+        .chart-wrapper {
+            position: relative;
+            height: 300px;
+        }
+        
+        /* Financial Tips */
+        .tips-section {
+            background: var(--glass);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 30px;
+        }
+        
+        .tips-section h3 {
+            text-align: center;
+            font-size: 24px;
+            margin-bottom: 25px;
+            color: white;
+        }
+        
+        .tips-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+        
+        .tip-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 20px;
+            border-left: 4px solid var(--primary);
+        }
+        
+        .tip-icon {
+            color: var(--primary);
+            font-size: 24px;
+            margin-bottom: 15px;
+        }
+        
+        .tip-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: white;
+        }
+        
+        .tip-description {
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .header-content { flex-direction: column; gap: 20px; }
+            .metrics-grid { grid-template-columns: 1fr; }
+            .charts-grid { grid-template-columns: 1fr; }
+            .tips-grid { grid-template-columns: 1fr; }
+            .main-container { padding: 20px 15px; }
+            .page-title { font-size: 24px; }
+            .score-value { font-size: 48px; }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <h1><i class="fas fa-chart-line"></i> Financial Health</h1>
+            </div>
+            <div class="nav-buttons">
+                <button class="nav-btn" onclick="goToDashboard()">
+                    <i class="fas fa-arrow-left"></i> Dashboard
+                </button>
+                <button class="nav-btn" onclick="goToSettings()">
+                    <i class="fas fa-cog"></i> Settings
+                </button>
+                <button class="nav-btn" onclick="refreshData()">
+                    <i class="fas fa-sync-alt"></i> Refresh
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div class="main-container">
+        <h1 class="page-title">Financial Health Dashboard</h1>
+
+        <!-- CIBIL Score Card -->
+        <div class="cibil-card">
+            <div class="score-display">
+                <span class="score-value" id="cibilScore">750</span>
+                <span class="score-label" id="scoreLabel">Excellent</span>
+                <div class="score-bar">
+                    <div class="score-fill" id="scoreFill" style="width: 75%"></div>
+                </div>
+                <p class="score-description" id="scoreDescription">
+                    Your CIBIL score indicates excellent creditworthiness. You have a high chance of loan approval with competitive interest rates.
+                </p>
+            </div>
+        </div>
+
+        <!-- Financial Metrics -->
+        <div class="metrics-grid">
+            <div class="metric-card credit">
+                <i class="fas fa-credit-card metric-icon"></i>
+                <div class="metric-value">₹<span id="creditLimit">50,000</span></div>
+                <div class="metric-label">Credit Limit</div>
+            </div>
+            
+            <div class="metric-card income">
+                <i class="fas fa-money-bill-wave metric-icon"></i>
+                <div class="metric-value">₹<span id="monthlyIncome">45,000</span></div>
+                <div class="metric-label">Monthly Income</div>
+            </div>
+            
+            <div class="metric-card ratio">
+                <i class="fas fa-percentage metric-icon"></i>
+                <div class="metric-value"><span id="creditRatio">1.11</span></div>
+                <div class="metric-label">Credit-to-Income Ratio</div>
+            </div>
+            
+            <div class="metric-card employment">
+                <i class="fas fa-briefcase metric-icon"></i>
+                <div class="metric-value" id="employmentType">Salaried</div>
+                <div class="metric-label">Employment Type</div>
+            </div>
+        </div>
+
+        <!-- Charts Section -->
+        <div class="charts-section">
+            <h3>Financial Analysis</h3>
+            <div class="charts-grid">
+                <div class="chart-container">
+                    <h4 class="chart-title">Credit Score Trend</h4>
+                    <div class="chart-wrapper">
+                        <canvas id="creditTrendChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="chart-container">
+                    <h4 class="chart-title">Income vs Credit Limit</h4>
+                    <div class="chart-wrapper">
+                        <canvas id="incomeCreditChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Financial Tips -->
+        <div class="tips-section">
+            <h3>Financial Health Tips</h3>
+            <div class="tips-grid">
+                <div class="tip-card">
+                    <div class="tip-icon">
+                        <i class="fas fa-lightbulb"></i>
+                    </div>
+                    <div class="tip-title">Maintain Low Credit Utilization</div>
+                    <div class="tip-description">
+                        Keep your credit card usage below 30% of your available limit to maintain a good credit score.
+                    </div>
+                </div>
+                
+                <div class="tip-card">
+                    <div class="tip-icon">
+                        <i class="fas fa-clock"></i>
+                    </div>
+                    <div class="tip-title">Pay Bills on Time</div>
+                    <div class="tip-description">
+                        Timely payments contribute significantly to your credit score. Set up automatic payments to avoid delays.
+                    </div>
+                </div>
+                
+                <div class="tip-card">
+                    <div class="tip-icon">
+                        <i class="fas fa-chart-line"></i>
+                    </div>
+                    <div class="tip-title">Monitor Your Score Regularly</div>
+                    <div class="tip-description">
+                        Check your credit score monthly to track improvements and identify any issues early.
+                    </div>
+                </div>
+                
+                <div class="tip-card">
+                    <div class="tip-icon">
+                        <i class="fas fa-shield-alt"></i>
+                    </div>
+                    <div class="tip-title">Diversify Credit Mix</div>
+                    <div class="tip-description">
+                        Having a mix of credit types (credit cards, loans, mortgages) can positively impact your score.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentUser = null;
+        let charts = {};
+
+        document.addEventListener('DOMContentLoaded', function() {
+            checkAuth();
+        });
+
+        function checkAuth() {
+            const user = localStorage.getItem('atmUser');
+            if (!user) {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            try {
+                currentUser = JSON.parse(user);
+                const loginTime = currentUser.loginTime;
+                const currentTime = Date.now();
+                
+                if (currentTime - loginTime > 1800000) {
+                    localStorage.removeItem('atmUser');
+                    window.location.href = 'login.html';
+                    return;
+                }
+                
+                loadFinancialData();
+                initializeCharts();
+            } catch (error) {
+                console.error('Error parsing user data:', error);
+                localStorage.removeItem('atmUser');
+                window.location.href = 'login.html';
+            }
+        }
+
+        function loadFinancialData() {
+            const financialData = JSON.parse(localStorage.getItem('atmFinancial_' + currentUser.mobile) || '{}');
+            
+            // Set default values if not present
+            const cibilScore = financialData.cibilScore || 750;
+            const creditLimit = financialData.creditLimit || 50000;
+            const monthlyIncome = financialData.monthlyIncome || 45000;
+            const employmentType = financialData.employmentType || 'salaried';
+            
+            // Update CIBIL score display
+            document.getElementById('cibilScore').textContent = cibilScore;
+            updateScoreDisplay(cibilScore);
+            
+            // Update metrics
+            document.getElementById('creditLimit').textContent = creditLimit.toLocaleString();
+            document.getElementById('monthlyIncome').textContent = monthlyIncome.toLocaleString();
+            document.getElementById('creditRatio').textContent = (creditLimit / monthlyIncome).toFixed(2);
+            document.getElementById('employmentType').textContent = employmentType.charAt(0).toUpperCase() + employmentType.slice(1);
+        }
+
+        function updateScoreDisplay(score) {
+            const scoreLabel = document.getElementById('scoreLabel');
+            const scoreFill = document.getElementById('scoreFill');
+            const scoreDescription = document.getElementById('scoreDescription');
+            
+            let label = '';
+            let percentage = 0;
+            let description = '';
+            
+            if (score >= 750) {
+                label = 'Excellent';
+                percentage = 75;
+                description = 'Your CIBIL score indicates excellent creditworthiness. You have a high chance of loan approval with competitive interest rates.';
+            } else if (score >= 650) {
+                label = 'Good';
+                percentage = 65;
+                description = 'Your credit score is good. You should be able to get loans, though interest rates may be slightly higher.';
+            } else if (score >= 550) {
+                label = 'Fair';
+                percentage = 55;
+                description = 'Your credit score is fair. You may qualify for some loans but with higher interest rates. Consider improving your score.';
+            } else if (score >= 450) {
+                label = 'Poor';
+                percentage = 45;
+                description = 'Your credit score needs improvement. Focus on paying bills on time and reducing debt to improve your score.';
+            } else {
+                label = 'Very Poor';
+                percentage = 25;
+                description = 'Your credit score is very low. Focus on building positive credit history and consider credit counseling.';
+            }
+            
+            scoreLabel.textContent = label;
+            scoreFill.style.width = percentage + '%';
+            scoreDescription.textContent = description;
+        }
+
+        function initializeCharts() {
+            const financialData = JSON.parse(localStorage.getItem('atmFinancial_' + currentUser.mobile) || '{}');
+            
+            // Credit Score Trend Chart
+            const creditTrendCtx = document.getElementById('creditTrendChart').getContext('2d');
+            charts.creditTrend = new Chart(creditTrendCtx, {
+                type: 'line',
+                data: {
+                    labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+                    datasets: [{
+                        label: 'CIBIL Score',
+                        data: generateCreditTrend(financialData.cibilScore || 750),
+                        borderColor: '#00d4ff',
+                        backgroundColor: 'rgba(0, 212, 255, 0.1)',
+                        tension: 0.4,
+                        fill: true,
+                        pointBackgroundColor: '#00d4ff',
+                        pointBorderColor: '#fff',
+                        pointBorderWidth: 2,
+                        pointRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            labels: { color: 'white' }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                            ticks: { color: 'rgba(255, 255, 255, 0.7)' }
+                        },
+                        y: {
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                            ticks: { color: 'rgba(255, 255, 255, 0.7)' }
+                        }
+                    }
+                }
+            });
+
+            // Income vs Credit Limit Chart
+            const incomeCreditCtx = document.getElementById('incomeCreditChart').getContext('2d');
+            charts.incomeCredit = new Chart(incomeCreditCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Monthly Income', 'Credit Limit'],
+                    datasets: [{
+                        data: [
+                            financialData.monthlyIncome || 45000,
+                            financialData.creditLimit || 50000
+                        ],
+                        backgroundColor: ['#51cf66', '#00d4ff'],
+                        borderColor: ['#fff', '#fff'],
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: 'white' }
+                        }
+                    }
+                }
+            });
+        }
+
+        function generateCreditTrend(currentScore) {
+            const trend = [];
+            let score = currentScore - 50; // Start 50 points lower
+            
+            for (let i = 0; i < 6; i++) {
+                score += Math.floor(Math.random() * 20) - 5; // Random variation
+                score = Math.max(300, Math.min(900, score)); // Keep within range
+                trend.push(score);
+            }
+            
+            return trend;
+        }
+
+        function refreshData() {
+            // Reload financial data
+            loadFinancialData();
+            
+            // Refresh charts
+            Object.values(charts).forEach(chart => {
+                if (chart && typeof chart.destroy === 'function') {
+                    chart.destroy();
+                }
+            });
+            
+            initializeCharts();
+        }
+
+        function goToDashboard() {
+            window.location.href = 'index.html';
+        }
+
+        function goToSettings() {
+            window.location.href = 'settings.html';
+        }
+
+        // Auto-refresh session every 5 minutes
+        setInterval(() => {
+            if (currentUser) {
+                const currentTime = Date.now();
+                if (currentTime - currentUser.loginTime < 1800000) {
+                    currentUser.loginTime = currentTime;
+                    localStorage.setItem('atmUser', JSON.stringify(currentUser));
+                }
+            }
+        }, 300000);
+    </script>
+</body>
+</html>
